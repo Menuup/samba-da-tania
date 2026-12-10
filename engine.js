@@ -522,10 +522,61 @@
   const projecao = (s, t) => s.melds[t].reduce((a, m) => a + meldPts(m) + canastraBonus(m), 0) + s.reds[t].length * 100 - (s.mortoTaken[t] ? 0 : 100);
   // Parâmetros dos robôs fortes (ajustados por simulação: node sim-ajuste.js). Mestre = os mesmos movimentos com números afinados.
   const PARAMS = {
-    dificil: { minPile: 1, pileWild: 2, wildDump: 14, parWild: 12, limpa4: 4, limpa6: 6, pairKeep: 30, meldKeep: 25, ptsW: 0.25, presBase: 8, presPer: 3, black3: -40, black3Pile: 2, wildCost: 70, jokerExtra: 20, lockPile: 6, lockCusto: 45, presMatch: 0, vivaW: 0, parceiroW: 0, hiper: 0, esconde: 0, escondeMao: 12, perigoMul: 1, aprende: 0, guardaPar: 0, guardaMao: 11, fecha: 0, placar: 0, placarMargem: 400, cedoMorto: 0 },
+    dificil: { minPile: 1, pileWild: 2, wildDump: 14, parWild: 12, limpa4: 4, limpa6: 6, pairKeep: 30, meldKeep: 25, ptsW: 0.25, presBase: 8, presPer: 3, black3: -40, black3Pile: 2, wildCost: 70, jokerExtra: 20, lockPile: 6, lockCusto: 45, presMatch: 0, vivaW: 0, parceiroW: 0, hiper: 0, esconde: 0, escondeMao: 12, perigoMul: 1, aprende: 0, guardaPar: 0, guardaMao: 11, fecha: 0, placar: 0, placarMargem: 400, cedoMorto: 0, contas: 0 },
   };
   // Mestre: números afinados por simulação contra o Difícil (sim-ajuste.js). Joga limpo como o Difícil: só usa o que está à vista e na memória da mesa.
-  PARAMS.mestre = Object.assign({}, PARAMS.dificil, {"minPile":1,"pileWild":2,"wildDump":14,"parWild":12,"limpa4":4,"limpa6":5,"pairKeep":6,"meldKeep":25,"ptsW":0.13,"presBase":8,"presPer":7.5,"black3":-40,"black3Pile":2,"wildCost":70,"jokerExtra":20,"lockPile":12,"lockCusto":40,"presMatch":0,"vivaW":8,"parceiroW":0,"hiper":0,"esconde":0,"escondeMao":12,"perigoMul":1.4,"aprende":0.1,"guardaPar":1,"guardaMao":9,"fecha":1,"placar":1,"placarMargem":800,"cedoMorto":6});
+  PARAMS.mestre = Object.assign({}, PARAMS.dificil, {"minPile":1,"pileWild":2,"wildDump":14,"parWild":12,"limpa4":4,"limpa6":5,"pairKeep":6,"meldKeep":25,"ptsW":0.13,"presBase":8,"presPer":7.5,"black3":-40,"black3Pile":2,"wildCost":70,"jokerExtra":20,"lockPile":12,"lockCusto":40,"presMatch":0,"vivaW":8,"parceiroW":0,"hiper":0,"esconde":0,"escondeMao":12,"perigoMul":1.4,"aprende":0.1,"guardaPar":1,"guardaMao":9,"fecha":1,"placar":1,"placarMargem":800,"cedoMorto":6,"contas":1});
+  /* ---------- as contas de fechar: dá para esvaziar a mão AGORA (levar o morto ou bater)? ---------- */
+  // Testa de verdade, jogada por jogada, numa cópia da mesa, com as próprias cartas (não espia ninguém).
+  // Devolve a primeira jogada do caminho que esvazia a mão, ou null. Não bate se isso entregar o jogo ao adversário.
+  function planoFechar(s0, seat) {
+    const t = teamOf(s0, seat); const mao = s0.hands[seat];
+    const tinhaMorto = s0.mortoTaken[t];
+    const doTime = new Set(s0.melds[t].map((m) => m.rank));
+    const porFigura = countBy(mao.filter((c) => !isWild(c)));
+    // carta solitária, sem jogo na mesa, só sai como descarte: com duas dessas não há como fechar
+    if (mao.filter((c) => !isWild(c) && (isBlack3(c) || (!doTime.has(c.r) && porFigura[c.r].length < 2))).length > 1) return null;
+    const deu = (x) => {
+      if (x.phase !== 'playing') return !!x.roundResult && x.roundResult.outSeat === seat && !(x.phase === 'gameEnd' && x.winner !== t);
+      return !tinhaMorto && x.mortoTaken[t];
+    };
+    const candidatas = (x, h, v) => {
+      const melds = x.melds[t]; const used = new Set(melds.map((m) => m.rank));
+      if (!x.descended[t]) { const gs = planGroups(h, used, needFor(x.scores[t]), false); return gs.length ? [{ a: 'meld', groups: gs.map((g) => g.map((c) => c.id)) }] : []; }
+      const nat = h.filter((c) => !isWild(c) && !isBlack3(c)); const wilds = h.filter(isWild); const by = countBy(nat);
+      const naMesa = [], trincas = [], coringas = [], pares = [];
+      for (const c of nat) { const m = melds.find((y) => y.rank === c.r && !y.black); if (m) naMesa.push({ a: 'addTo', meldId: m.id, ids: [c.id] }); }
+      for (const r in by) if (by[r].length >= 3 && !used.has(+r)) trincas.push({ a: 'meld', groups: [by[r].map((c) => c.id)] });
+      for (const r in by) if (by[r].length === 2 && !used.has(+r) && wilds.length) pares.push({ a: 'meld', groups: [by[r].map((c) => c.id).concat([wilds[0].id])] });
+      if (wilds.length) {
+        const limpas = melds.filter((m) => m.canastra && m.clean).length;
+        // 1º completa a canastra suja, depois enche as sujas; nunca suja a única canastra limpa
+        const peso = (m) => (!m.canastra && !m.clean ? 40 : !m.canastra ? 20 : !m.clean ? 10 : 0) + m.cards.length;
+        melds.filter((m) => !m.black && !(m.canastra && m.clean && limpas < 2)).sort((a, b) => peso(b) - peso(a)).forEach((m) => coringas.push({ a: 'addTo', meldId: m.id, ids: [wilds[0].id] }));
+      }
+      return v === 0 ? [].concat(naMesa, trincas, coringas, pares) : v === 1 ? [].concat(naMesa, trincas, pares, coringas) : [].concat(trincas, pares, naMesa, coringas);
+    };
+    const guardas = [null]; const vistas = new Set();
+    for (const c of mao) { const k = isWild(c) ? 'w' : c.r; if (!vistas.has(k)) { vistas.add(k); guardas.push(c.id); } }
+    for (let v = 0; v < 3; v++) {
+      for (const guarda of guardas) {
+        let x = s0, primeira = null;
+        for (let i = 0; i < 40; i++) {
+          if (deu(x)) return primeira;
+          if (x.phase !== 'playing' || x.turn !== seat || x.step !== 'play') break;
+          const h = x.hands[seat].filter((c) => c.id !== guarda);
+          let r = null, a = null;
+          for (const cand of candidatas(x, h, v)) { const y = act(x, seat, cand); if (!y.error) { r = y; a = cand; break; } }
+          if (!r && x.hands[seat].length === 1) { a = { a: 'discard', id: x.hands[seat][0].id }; const y = act(x, seat, a); if (!y.error) r = y; }
+          if (!r) break;
+          if (!primeira) primeira = a;
+          x = r.state;
+        }
+        if (primeira && deu(x)) return primeira;
+      }
+    }
+    return null;
+  }
   function hardPlan(s, seat, P) {
     P = P || PARAMS.dificil;
     const hand = s.hands[seat]; const t = teamOf(s, seat); const os = outrosTimes(s, t); const o = os[0]; const melds = s.melds[t];
@@ -547,6 +598,11 @@
     if (s.step === 'draw') {
       const top = s.discard[s.discard.length - 1];
       if (top && !s.drawn && !s.owed && !lockedFor(s, seat) && s.pileTakes < 30 && !isWild(top) && !isBlack3(top)) {
+        if (P.contas && desc) {
+          const same = hand.filter((c) => c.r === top.r); const w = hand.find((c) => c.r === 2) || hand.find(isWild); const jm = melds.find((x) => x.rank === top.r);
+          const usar = same.length >= 2 ? [same[0].id, same[1].id] : same.length === 1 && w ? [same[0].id, w.id] : null;
+          if (usar) { const jogada = { a: 'takePile', groups: [usar], joinId: jm ? jm.id : undefined }; const r = act(s, seat, jogada); if (!r.error && (r.state.phase !== 'playing' || (!s.mortoTaken[t] && r.state.mortoTaken[t]) || planoFechar(r.state, seat))) return jogada; }
+        }
         if (desc) {
           const same = hand.filter((c) => c.r === top.r);
           const jm = melds.find((x) => x.rank === top.r);
@@ -565,6 +621,7 @@
       return { a: 'draw' };
     }
     const nat = hand.filter((x) => !isWild(x) && !isBlack3(x));
+    if (P.contas) { const fim = planoFechar(s, seat); if (fim) return fim; } // dá para fechar agora: fecha, sem guardar nada
     if (desc) {
       // 1) cartas naturais nos jogos do time
       // malícia: guarda na mão o par de uma figura que o time já tem na mesa (isca para levar o lixo quando alguém descartar essa figura), até a mão encher ou o jogo fechar a canastra
@@ -617,7 +674,9 @@
     }).sort((a, b) => a.custo - b.custo);
     // lixo grande e todo descarte é perigoso: tranca com um 2 (coringa tranca até voltar a mim)
     const best = opts.find((x) => !isWild(x.c)) || opts[0];
-    if (best && !isWild(best.c) && !isBlack3(best.c) && pileN >= (aperto ? 3 : Math.max(3, P.lockPile - (P.aprende ? levou : 0))) && best.custo > P.lockCusto) { const dois = hand.find((c) => c.r === 2); if (dois) return { a: 'discard', id: dois.id }; }
+    // coringa é ouro: só gasta um para trancar se o time já desceu, já tem a canastra suja e ainda sobra outro coringa na mão
+    const podeTrancar = !P.contas || (desc && melds.some((m) => m.canastra && !m.clean) && hand.filter(isWild).length >= 2 && hand.length >= 8);
+    if (podeTrancar && best && !isWild(best.c) && !isBlack3(best.c) && pileN >= (aperto ? 3 : Math.max(3, P.lockPile - (P.aprende ? levou : 0))) && best.custo > P.lockCusto) { const dois = hand.find((c) => c.r === 2); if (dois) return { a: 'discard', id: dois.id }; }
     if (!opts.length) return { a: 'draw' }; // mão vazia: nada a descartar (a regra recusa e o plano B assume)
     return { a: 'discard', id: (best || opts[0]).c.id };
   }
