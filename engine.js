@@ -522,10 +522,10 @@
   const projecao = (s, t) => s.melds[t].reduce((a, m) => a + meldPts(m) + canastraBonus(m), 0) + s.reds[t].length * 100 - (s.mortoTaken[t] ? 0 : 100);
   // Parâmetros dos robôs fortes (ajustados por simulação: node sim-ajuste.js). Mestre = os mesmos movimentos com números afinados.
   const PARAMS = {
-    dificil: { minPile: 1, pileWild: 2, wildDump: 14, parWild: 12, limpa4: 4, limpa6: 6, pairKeep: 30, meldKeep: 25, ptsW: 0.25, presBase: 8, presPer: 3, black3: -40, black3Pile: 2, wildCost: 70, jokerExtra: 20, lockPile: 6, lockCusto: 45, presMatch: 0, vivaW: 0, parceiroW: 0, hiper: 0, esconde: 0, escondeMao: 12, perigoMul: 1, aprende: 0, guardaPar: 0, guardaMao: 11, fecha: 0, placar: 0, placarMargem: 400, cedoMorto: 0, contas: 0 },
+    dificil: { minPile: 1, pileWild: 2, wildDump: 14, parWild: 12, limpa4: 4, limpa6: 6, pairKeep: 30, meldKeep: 25, ptsW: 0.25, presBase: 8, presPer: 3, black3: -40, black3Pile: 2, wildCost: 70, jokerExtra: 20, lockPile: 6, lockCusto: 45, presMatch: 0, vivaW: 0, parceiroW: 0, hiper: 0, esconde: 0, escondeMao: 12, perigoMul: 1, aprende: 0, guardaPar: 0, guardaMao: 11, fecha: 0, placar: 0, placarMargem: 400, cedoMorto: 0, contas: 0, pressa: 0, poucos: 0, sujoMax: 99, sujoCan: 99, maoCheia: 15, fimMonte: 0, escondeTam: 99, escondeMorto: 0, maisSujas: 0, limpaRara: 6, semDesperdicio: 0, limpoCedo: 0, lixoSujo: 0 },
   };
   // Mestre: números afinados por simulação contra o Difícil (sim-ajuste.js). Joga limpo como o Difícil: só usa o que está à vista e na memória da mesa.
-  PARAMS.mestre = Object.assign({}, PARAMS.dificil, {"minPile":1,"pileWild":2,"wildDump":14,"parWild":12,"limpa4":4,"limpa6":5,"pairKeep":6,"meldKeep":25,"ptsW":0.13,"presBase":8,"presPer":7.5,"black3":-40,"black3Pile":2,"wildCost":70,"jokerExtra":20,"lockPile":12,"lockCusto":40,"presMatch":0,"vivaW":8,"parceiroW":0,"hiper":0,"esconde":0,"escondeMao":12,"perigoMul":1.4,"aprende":0.1,"guardaPar":1,"guardaMao":9,"fecha":1,"placar":1,"placarMargem":800,"cedoMorto":6,"contas":1});
+  PARAMS.mestre = Object.assign({}, PARAMS.dificil, {"minPile":1,"pileWild":2,"wildDump":14,"parWild":12,"limpa4":4,"limpa6":5,"pairKeep":6,"meldKeep":25,"ptsW":0.13,"presBase":8,"presPer":7.5,"black3":-40,"black3Pile":2,"wildCost":70,"jokerExtra":20,"lockPile":12,"lockCusto":40,"presMatch":0,"vivaW":8,"parceiroW":0,"hiper":0,"esconde":0,"escondeMao":12,"perigoMul":1.4,"aprende":0.1,"guardaPar":1,"guardaMao":9,"fecha":1,"placar":1,"placarMargem":800,"cedoMorto":6,"contas":1,"pressa":1,"poucos":1,"sujoMax":1,"sujoCan":2,"fimMonte":40,"esconde":40,"escondeTam":3,"escondeMao":12,"limpoCedo":5,"semDesperdicio":1,"lixoSujo":6});
   /* ---------- as contas de fechar: dá para esvaziar a mão AGORA (levar o morto ou bater)? ---------- */
   // Testa de verdade, jogada por jogada, numa cópia da mesa, com as próprias cartas (não espia ninguém).
   // Devolve a primeira jogada do caminho que esvazia a mão, ou null. Não bate se isso entregar o jogo ao adversário.
@@ -577,6 +577,18 @@
     }
     return null;
   }
+  // Na hora de descer, mostra só o que precisa para abrir (jogos limpos e de mais pontos primeiro, e os que já estão quase em canastra);
+  // o resto fica escondido na mão: o adversário não fica sabendo e o lixo continua podendo ser dele.
+  function soONecessario(gs, need) {
+    const sujo = (g) => g.filter(isWild).length; const val = (g) => g.reduce((a, c) => a + pts(c), 0);
+    const ordem = gs.slice().sort((a, b) => sujo(a) - sujo(b) || val(b) - val(a));
+    const fica = []; let total = 0;
+    const basta = () => (need.canastra ? fica.some((g) => g.length >= 7) : total >= need.min);
+    if (need.canastra) { const c = gs.find((g) => g.length >= 7); if (c) fica.push(c); }
+    for (const g of ordem) { if (basta()) break; if (!fica.includes(g)) { fica.push(g); total += val(g); } }
+    for (const g of gs) if (!fica.includes(g) && !sujo(g) && g.length >= 5) fica.push(g);
+    return basta() ? fica : gs;
+  }
   function hardPlan(s, seat, P) {
     P = P || PARAMS.dificil;
     const hand = s.hands[seat]; const t = teamOf(s, seat); const os = outrosTimes(s, t); const o = os[0]; const melds = s.melds[t];
@@ -595,6 +607,11 @@
     const cash = !!(P.placar && alvo && meuProj >= alvo && meuProj > opProj);
     const aperto = !!(P.placar && alvo && !cash && opProj >= alvo - P.placarMargem);
     const oppAmeaca = aperto || os.some((q) => fechavel(s, q) && s.melds[q].some((m) => m.canastra && m.clean) && s.hands.some((hh, i) => teamOf(s, i) === q && hh.length <= 4));
+    // PRESSA: o adversário ainda não desceu e agora precisa de canastra ou de 200 pontos. É difícil para ele: corre para bater.
+    const pressa = !!(P.pressa && os.some((q) => { const n = needFor(s.scores[q]); return !s.descended[q] && (n.canastra || n.min >= 200); }));
+    const urgente = pressa || oppAmeaca || cash || s.stock.length < P.fimMonte;
+    // COMEÇO DE RODADA: ninguém bate nas primeiras vezes, então não há por que baixar jogo sujo (a não ser para levar o lixo)
+    const cedo = !!(P.limpoCedo && s.turnos && (s.turnos[seat] || 0) < P.limpoCedo && !s.mortoTaken.some(Boolean) && !oppAmeaca && !pressa && !cash);
     if (s.step === 'draw') {
       const top = s.discard[s.discard.length - 1];
       if (top && !s.drawn && !s.owed && !lockedFor(s, seat) && s.pileTakes < 30 && !isWild(top) && !isBlack3(top)) {
@@ -608,13 +625,15 @@
           const jm = melds.find((x) => x.rank === top.r);
           if (same.length >= 2 && s.discard.length >= P.minPile) return { a: 'takePile', groups: [same.slice(0, 2).map((c) => c.id)], joinId: jm ? jm.id : undefined };
           const w = hand.find((c) => c.r === 2) || hand.find(isWild);
-          if (same.length === 1 && w && s.discard.length >= P.pileWild) return { a: 'takePile', groups: [[same[0].id, w.id]], joinId: jm ? jm.id : undefined };
+          if (same.length === 1 && w && s.discard.length >= P.pileWild && !(cedo && s.discard.length < P.lixoSujo)) return { a: 'takePile', groups: [[same[0].id, w.id]], joinId: jm ? jm.id : undefined };
         } else {
           const gs = planGroups(hand.concat([top]), used, need, false);
           const gi = gs.findIndex((g) => g.some((c) => c.id === top.id));
           if (gi >= 0) {
             const ordered = [gs[gi]].concat(gs.filter((_, i) => i !== gi)).map((g) => g.filter((c) => c.id !== top.id).map((c) => c.id));
-            if (ordered[0].length >= 2) return { a: 'takePile', groups: ordered };
+            // no começo da rodada, lixo pequeno não paga o preço de descer sujo
+            const sujo = gs.some((g) => g.some(isWild));
+            if (ordered[0].length >= 2 && !(cedo && sujo && s.discard.length < P.lixoSujo)) return { a: 'takePile', groups: ordered };
           }
         }
       }
@@ -626,30 +645,41 @@
       // 1) cartas naturais nos jogos do time
       // malícia: guarda na mão o par de uma figura que o time já tem na mesa (isca para levar o lixo quando alguém descartar essa figura), até a mão encher ou o jogo fechar a canastra
       const parNaMao = (c) => nat.filter((x) => x.r === c.r).length === 2;
-      for (const c of nat) { const m = melds.find((x) => x.rank === c.r && !x.black); if (m && !(P.guardaPar && parNaMao(c) && m.cards.length < 6 && hand.length <= P.guardaMao && s.stock.length > 20 && !oppAmeaca)) return { a: 'addTo', meldId: m.id, ids: [c.id] }; }
+      for (const c of nat) { const m = melds.find((x) => x.rank === c.r && !x.black); if (m && !(P.guardaPar && parNaMao(c) && m.cards.length < 6 && hand.length <= P.guardaMao && s.stock.length > 20 && !oppAmeaca && !pressa)) return { a: 'addTo', meldId: m.id, ids: [c.id] }; }
       // 2) trincas naturais novas (limpas); par + coringa só quando a mão está grande ou o adversário ameaça bater
       const by = countBy(nat); const novos = [];
       for (const r in by) if (by[r].length >= 3 && !used.has(+r)) novos.push(by[r].map((c) => c.id));
       // malícia: trinca nova fica escondida na mão (isca para pegar o lixo quando alguém descartar a figura); só desce com a mão cheia, o monte acabando ou o outro time ameaçando
-      const esconder = P.esconde && s.stock.length > P.esconde && hand.length <= P.escondeMao && !oppAmeaca;
-      if (novos.length && !esconder) return { a: 'meld', groups: novos };
+      const esconder = P.esconde && s.stock.length > P.esconde && hand.length <= P.escondeMao && !urgente && (!P.escondeMorto || s.mortoTaken[t]);
+      const mostrar = esconder ? novos.filter((g) => g.length > P.escondeTam) : novos;
+      if (mostrar.length) return { a: 'meld', groups: mostrar };
       const wilds = hand.filter(isWild);
       const temSuja = melds.some((m) => m.canastra && !m.clean), temLimpa = melds.some((m) => m.canastra && m.clean);
       // 3) coringa: fecha a canastra suja que falta para bater, ou despeja quando o outro time ameaça bater
-      if (wilds.length) {
+      if (wilds.length && !cedo) {
         const w = wilds.find((c) => c.r === 2) || wilds[0];
         if (!temSuja) { const alvo = melds.filter((m) => !m.canastra && !m.black && m.cards.length >= (temLimpa ? P.limpa4 : P.limpa6) && m.cards.length + wilds.length >= 7).sort((a, b) => b.cards.length - a.cards.length)[0]; if (alvo) return { a: 'addTo', meldId: alvo.id, ids: [w.id] }; }
+        if (P.maisSujas && temSuja) {
+          // jogo já sujo fecha na hora; jogo limpo só é sujado se está comprido e a limpa ficou difícil (poucas cartas da figura por aparecer)
+          const alvo = melds.filter((m) => !m.canastra && !m.black && m.cards.length + wilds.length >= 7 && (m.clean ? m.cards.length >= P.maisSujas && unseenOf(s, seat, m.rank) <= P.limpaRara : m.cards.length >= 5)).sort((a, b) => (a.clean ? 1 : 0) - (b.clean ? 1 : 0) || b.cards.length - a.cards.length)[0];
+          if (alvo) return { a: 'addTo', meldId: alvo.id, ids: [w.id] };
+        }
         const vaiBater = fechavel(s, t) && temLimpa && temSuja;
-        if (oppAmeaca || vaiBater || hand.length > P.wildDump) { const alvo = melds.find((m) => !m.black && (!m.clean || !m.canastra) && !(m.canastra && m.clean)) || melds.find((m) => !m.black && !m.clean); if (alvo) return { a: 'addTo', meldId: alvo.id, ids: [w.id] }; }
+        if (oppAmeaca || (pressa && temLimpa && !temSuja) || vaiBater || hand.length > P.wildDump) { const abertos = melds.filter((m) => !m.black && !m.canastra).sort((x, y) => (x.clean ? 1 : 0) - (y.clean ? 1 : 0) || y.cards.length - x.cards.length);
+          const alvo = P.semDesperdicio ? abertos[0] || (vaiBater ? melds.find((m) => !m.black && !m.clean) : null) : melds.find((m) => !m.black && (!m.clean || !m.canastra) && !(m.canastra && m.clean)) || melds.find((m) => !m.black && !m.clean); if (alvo) return { a: 'addTo', meldId: alvo.id, ids: [w.id] }; }
       }
       // fechar a rodada: com o morto pego e as duas canastras, joga tudo o que der (par + coringa) para bater logo
       const fechando = cash || (P.cedoMorto && !s.mortoTaken[t] && !semMortoDisp(s) && hand.length <= P.cedoMorto) || (P.fecha && fechavel(s, t) && melds.some((m) => m.canastra && m.clean) && melds.some((m) => m.canastra && !m.clean));
-      if (oppAmeaca || fechando || hand.length > P.parWild) {
+      if (!cedo && (oppAmeaca || (pressa && temLimpa) || fechando || hand.length > P.parWild)) {
         for (const r in by) if (by[r].length === 2 && !used.has(+r) && wilds.length) return { a: 'meld', groups: [by[r].map((c) => c.id).concat([wilds[0].id])] };
       }
     } else {
-      const gs = planGroups(hand, used, need, false);
-      if (gs.length) return { a: 'meld', groups: gs.map((g) => g.map((c) => c.id)) };
+      let gs = planGroups(cedo ? hand.filter((c) => !isWild(c)) : hand, used, need, false);
+      if (gs.length && P.poucos && !urgente) gs = soONecessario(gs, need);
+      // não desce todo sujo só para descer: se precisaria de muitos coringas e nada aperta, espera cartas melhores
+      const sujos = gs.reduce((a, g) => a + g.filter(isWild).length, 0);
+      const espera = !urgente && sujos > (need.canastra ? P.sujoCan : P.sujoMax) && hand.length < P.maoCheia && !os.some((q) => s.melds[q].some((m) => m.canastra));
+      if (gs.length && !espera) return { a: 'meld', groups: gs.map((g) => g.map((c) => c.id)) };
     }
     // descarte: o que menos ajuda o próximo adversário e menos me faz falta
     const by = countBy(nat); const pileN = s.discard.length;

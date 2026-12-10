@@ -293,6 +293,15 @@ body.chat-open .chtab{right:min(78vw,320px)}
 @media(prefers-reduced-motion:reduce){.seat.turn{animation:none}.meld.cflash{animation:none}}
 /* montes legíveis (celular) */
 .meld.pk{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 7px 3px;min-width:0;cursor:pointer}
+#app.wide .sz.apertado .zg{gap:1px 2px!important;padding:0 2px!important;align-content:flex-start}
+#app.wide .sz.apertado .meld.pk{padding:0!important;gap:1px!important;margin:0!important;width:27px!important;min-width:0!important;border:0!important;background:none!important;box-shadow:none!important}
+#app.wide .sz.apertado .meld.pk::after,#app.wide .sz.apertado .meld.pk::before,#app.wide .sz.apertado .zl,#app.wide .sz.apertado .meld .pkc .card.back,#app.wide .sz.apertado .meld .wd,#app.wide .sz.apertado .rd3 .card{display:none!important}
+#app.wide .sz.apertado .meld .pkc{display:flex!important;flex-direction:column;align-items:center;width:27px!important;height:auto!important;margin:0!important;padding:0!important}
+#app.wide .sz.apertado .meld .pkc .card:not(.back){position:static!important;display:flex!important;flex-direction:row;align-items:center;justify-content:center;width:25px!important;height:19px!important;font-size:12px!important;line-height:1!important;margin:0!important;padding:0!important;transform:none!important}
+#app.wide .sz.apertado .meld .pkc .card:not(.back) *{position:static!important;font-size:12px!important;line-height:1!important;width:auto!important;height:auto!important;border:0!important;padding:0!important;margin:0!important}
+#app.wide .sz.apertado .meld .pkc .card:not(.back) .h2{display:none!important}
+#app.wide .sz.apertado .meld .cnt,#app.wide .sz.apertado .meld .tag{position:static!important;transform:none!important;font-size:9px!important;line-height:10px!important;height:10px!important;min-width:0!important;width:auto!important;padding:0 2px!important;margin:0!important;border:0!important;border-radius:5px!important;white-space:nowrap}
+#app.wide .sz.apertado .meld .tag{font-size:7.5px!important;letter-spacing:-.2px}
 .meld.pk .pkc{position:relative;width:calc(32 * var(--u,1px) * var(--ms,1));height:calc(46 * var(--u,1px) * var(--ms,1));margin-right:calc(6 * var(--u,1px) * var(--ms,1));margin-top:calc(6 * var(--u,1px) * var(--ms,1))}
 #app.wide .sz .meld.pk .pkc .card{position:absolute;left:0;top:0;width:100%;height:100%;margin:0;border-radius:calc(5 * var(--u,1px) * var(--ms,1))}
 .meld.pk .pkc .o2{transform:translate(28%,-18%) rotate(8deg);opacity:.75}
@@ -516,18 +525,18 @@ body.verso-dourado .card.back{background:linear-gradient(135deg,#9c7d1e,#f2c14e,
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="engine.js?v=20261027a"></script>
-<script src="fx.js?v=20261209a"></script>
-<script src="eco.js?v=20261209a"></script>
-<script src="fases.js?v=20261209a"></script>
-<script src="mapa.js?v=20261209a"></script>
-<script src="torneios.js?v=20261209a"></script>
-<script src="tutorial.js?v=20261209a"></script>
-<script src="missoes.js?v=20261209a"></script>
-<script src="domingos.js?v=20261209a"></script>
-<script src="analise.js?v=20261209a"></script>
-<script src="voz.js?v=20261209a"></script>
+<script src="fx.js?v=20261210e"></script>
+<script src="eco.js?v=20261210e"></script>
+<script src="fases.js?v=20261210e"></script>
+<script src="mapa.js?v=20261210e"></script>
+<script src="torneios.js?v=20261210e"></script>
+<script src="tutorial.js?v=20261210e"></script>
+<script src="missoes.js?v=20261210e"></script>
+<script src="domingos.js?v=20261210e"></script>
+<script src="analise.js?v=20261210e"></script>
+<script src="voz.js?v=20261210e"></script>
 <script src="cloud-config.js?v=20261027a"></script>
-<script src="cloud.js?v=20261209a"></script>
+<script src="cloud.js?v=20261210e"></script>
 <script>
 'use strict';
 const $ = (s) => document.querySelector(s);
@@ -1558,21 +1567,32 @@ function fitMao() {
   app.style.setProperty('--cw', pick + 'px'); hand.style.maxHeight = dispo + 'px';
 }
 function fitZones() {
-  document.querySelectorAll('#app.wide .sz').forEach((z) => {
+  document.querySelectorAll('#app.wide .centro, #app.wide .felt .lockmsg').forEach((e) => e.style.removeProperty('top'));
+  Array.from(document.querySelectorAll('#app.wide .sz')).sort((a, b) => (a.classList.contains('opp') ? 0 : 1) - (b.classList.contains('opp') ? 0 : 1)).forEach((z) => {
     const felt = z.closest('.felt'); if (!felt) return;
     const g = z.querySelector('.zg'); if (!g) return;
     const opp = z.classList.contains('opp');
     let maxH = felt.clientHeight * (+z.dataset.mh || (opp ? 0.33 : 0.38)); let maxW = felt.clientWidth * (+z.dataset.mw || (opp ? 0.28 : 0.68));
     // nunca por cima do monte e do lixo: a faixa do meio é só deles (os jogos usam o que sobra acima e abaixo)
     const cen = felt.querySelector('.centro');
-    if (cen) { const fr = felt.getBoundingClientRect(), cr = cen.getBoundingClientRect(); const livre = opp ? cr.top - (fr.top + felt.clientHeight * 0.03 + 6) - 4 : (fr.bottom - 34) - cr.bottom - 4; maxH = Math.min(maxH, Math.max(28, livre)); }
+    if (cen && !opp && celular() && z.querySelectorAll('.meld').length > 5) {
+      // muitos jogos meus: o monte e o lixo encostam nos jogos de cima, e a sobra toda vira espaço para os meus
+      const fr = felt.getBoundingClientRect(), cr = cen.getBoundingClientRect(), op = felt.querySelector('.sz.opp');
+      const teto = op ? op.getBoundingClientRect().bottom - fr.top + 4 : felt.clientHeight * 0.14;
+      const meio = teto + cr.height / 2;
+      if (meio < cr.top - fr.top + cr.height / 2) { cen.style.setProperty('top', meio - felt.clientTop + 'px', 'important'); const lk = felt.querySelector('.lockmsg'); if (lk) lk.style.setProperty('top', meio + 38 + 'px', 'important'); }
+    }
+    if (cen) { const fr = felt.getBoundingClientRect(), cr = cen.getBoundingClientRect(); const livre = opp ? cr.top - (fr.top + felt.clientHeight * 0.03 + 6) - 4 : (fr.bottom - 14) - cr.bottom - 4; maxH = Math.min(maxH, Math.max(28, livre)); }
     if (opp && celular() && felt.parentNode.classList.contains('n6')) maxW = Math.min(maxW, felt.clientWidth - 2 * 66); // com 6 à mesa há assentos nas laterais altas
     // mede o tamanho natural e vai encolhendo as cartas até caber na área
     z.style.maxHeight = 'none'; z.style.maxWidth = maxW + 'px'; z.style.width = maxW + 'px'; // largura fixa: os jogos quebram em linhas e as cartas ficam do maior tamanho que cabe
     g.style.maxHeight = 'none'; g.style.overflow = 'visible';
     let k = 1.1; z.style.setProperty('--ms', k);
     const over = () => z.getBoundingClientRect().height > maxH + 1 || g.scrollWidth > maxW + 1;
+    z.classList.remove('apertado');
     while (over() && k > 0.3) { k = Math.round((k - 0.04) * 100) / 100; z.style.setProperty('--ms', k); }
+    // ainda não coube: junta os jogos (sem o montinho atrás e com etiquetas menores) para não precisar rolar
+    if (over() && !opp) { z.classList.add('apertado'); k = 0.5; z.style.setProperty('--ms', k); while (over() && k > 0.22) { k = Math.round((k - 0.04) * 100) / 100; z.style.setProperty('--ms', k); } }
     if (over()) { z.style.maxHeight = maxH + 'px'; g.style.maxHeight = maxH + 'px'; g.style.overflowY = 'auto'; }
   });
 }
@@ -1594,7 +1614,7 @@ function seatZones(v, tap) {
   const redHtml = (rs) => (rs.length ? `<div class="rd3" title="3 vermelhos">${rs.map((c) => cardHtml(c, 'mini')).join('')}<span class="tag">3♥ ×${rs.length}</span></div>` : '');
   const two = true; // faixa larga do adversário logo abaixo dele, em qualquer tamanho de mesa
   let h = '';
-  if (mine.length || rm.length) h += `<div class="sz mine" data-mh="0.38" data-mw="0.9" style="left:50%;bottom:28px;top:auto;transform:translateX(-50%);max-width:72%"><div class="zg"><div class="zl">${v.n > 2 ? 'Jogos do seu time (você e o parceiro 🤝)' : 'Seus jogos'}</div>${redHtml(rm)}${mine.map((m) => meldHtml(m, true, tap)).join('')}</div></div>`;
+  if (mine.length || rm.length) h += `<div class="sz mine" data-mh="0.56" data-mw="0.95" style="left:50%;bottom:10px;top:auto;transform:translateX(-50%);max-width:72%"><div class="zg"><div class="zl">${v.n > 2 ? 'Jogos do seu time (você e o parceiro 🤝)' : 'Seus jogos'}</div>${redHtml(rm)}${mine.map((m) => meldHtml(m, true, tap)).join('')}</div></div>`;
   if (opp.length || ro.length) {
     h += two
       ? `<div class="sz opp" data-mh="0.34" data-mw="0.94" style="left:50%;top:3%;transform:translateX(-50%);max-width:80%"><div class="zg"><div class="zl">Jogos dos adversários</div>${redHtml(ro)}${oppHtml()}</div></div>`
